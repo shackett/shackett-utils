@@ -29,8 +29,13 @@ test = ["pytest>=7.0", "pytest-cov"]
 blog = ["IPython"]
 data = ["numpy<2.0"]
 genomics = ["anndata", "mudata", "muon", "scanpy"]
-statistics = ["scipy<1.17", "statsmodels", "pygam>=0.8.0"]
+statistics = ["scipy<1.17", "statsmodels", "pygam>=0.8.0", "scikit-learn"]
 viz = ["matplotlib", "seaborn"]
+datasets = [
+    "anndata",
+    "mudata",
+    "openpyxl",
+]
 all = [
     # test dependencies
     "pytest>=7.0",
@@ -48,7 +53,10 @@ all = [
     "pygam>=0.9.0",
     # visualization dependencies
     "matplotlib",
-    "seaborn"
+    "seaborn",
+    # dataset loading dependencies
+    "openpyxl",
+    "scikit-learn",
 ]
 
 [project.urls]
