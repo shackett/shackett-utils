@@ -11,6 +11,7 @@ This is my personal collection of analysis utilities, extracted from various blo
 - Feature-wise regression analysis with batch effect correction  
 - Exploratory data analysis tools for AnnData/MuData objects
 - Statistical utilities with proper multiple testing correction
+- Dataset loaders that return deposited values (currently: Forny et al. 2023)
 - Dataset-specific functions (currently: clinical data imputation)
 
 The package emphasizes working with **AnnData/MuData** data structures and producing **tidy, analysis-ready outputs**.
@@ -25,6 +26,7 @@ pip install git+https://github.com/shackett/shackett-utils.git
 pip install "git+https://github.com/shackett/shackett-utils.git[genomics]"      # AnnData/MuData + scverse tools
 pip install "git+https://github.com/shackett/shackett-utils.git[statistics]"   # Advanced statistical modeling  
 pip install "git+https://github.com/shackett/shackett-utils.git[viz]"          # Visualization dependencies
+pip install "git+https://github.com/shackett/shackett-utils.git[datasets]"     # Dataset loaders (Excel, AnnData/MuData)
 pip install "git+https://github.com/shackett/shackett-utils.git[all]"          # Everything
 
 # Development installation
@@ -74,13 +76,39 @@ results = mdata_eda.analyze_pc_metadata_correlation_mudata(
 )
 ```
 
+### Dataset loading
+```python
+from shackett_utils.datasets import (
+    load_forny,
+    normalize_forny,
+    validate_causal_gene_contract,
+    validate_dataset,
+)
+from shackett_utils.applications.forny_etl import forny_etl_and_normalize
+
+# Values as deposited, including proteomics run order.
+# Requires the datasets extra.
+mdata = load_forny("path/to/forny/supplemental")
+validate_dataset(mdata)
+# Optional: only needed for the causal-gene recovery analysis.
+validate_causal_gene_contract(mdata)
+
+# Study-specific normalization adds layers and leaves `.X` unchanged.
+normalize_forny(mdata)
+
+# Existing analysis path: phenotype imputation plus log2 centering.
+# Requires the datasets and statistics extras.
+normalized = forny_etl_and_normalize("path/to/forny/supplemental")
+```
+
 ## Package Structure
 
 The modular design reflects how I actually work - different projects need different tools:
 
+- **`datasets`** - Study loaders that return deposited values, plus optional analysis specs
 - **`genomics`** - Multi-modal analysis workflows (AnnData/MuData focused)
 - **`statistics`** - Statistical modeling and hypothesis testing utilities
-- **`applications`** - Dataset-specific functions (e.g., `forny_imputation` for clinical data)
+- **`applications`** - Dataset-specific analysis (e.g., Forny imputation and normalization)
 - **`utils`** - General utilities and helper functions
 
 Each module has optional dependencies, so you only install what you need.

@@ -1,0 +1,38 @@
+"""Constants for dataset loaders."""
+
+FORNY_SUPPLEMENTAL_DATA_FILES = {
+    "transcriptomics": {
+        "file": "42255_2022_720_MOESM3_ESM.xlsx",
+        "sheet": "Source Data transcriptomics",
+    },
+    "proteomics": {
+        "file": "42255_2022_720_MOESM3_ESM.xlsx",
+        "sheet": "Source Data proteomics",
+    },
+    "phenotypes": {"file": "42255_2022_720_MOESM4_ESM.xlsx", "sheet": 0},
+}
+
+FORNY_CAUSAL_GENE_FILE = "42255_2022_720_MOESM1_ESM_sup_tab1.csv"
+
+FORNY_PROTEOMICS_FILE_NAMES_URL = (
+    "https://github.com/user-attachments/files/20616164/"
+    "202502_PHRT-5_MMA_Sample-annotation.txt"
+)
+
+CAUSAL_GENE_CONTRACT_OBS_COLUMNS = (
+    "causal_gene",
+    "truth_tier",
+    "is_control",
+)
+
+TRUTH_TIERS = (
+    "diagnosed",
+    "vus",
+    "omics_derived",
+    "none",
+)
+
+ALLOWED_VAR_INDEX_NAMES = (
+    "uniprot",
+    "ensembl_gene",
+)
