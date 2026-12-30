@@ -9,7 +9,6 @@ from anndata import AnnData
 from mudata import MuData
 
 from shackett_utils.datasets.constants import (
-    ALLOWED_VAR_INDEX_NAMES,
     CAUSAL_GENE_CONTRACT_OBS_COLUMNS,
     TRUTH_TIERS,
 )
@@ -20,8 +19,9 @@ def validate_dataset(data: Union[MuData, AnnData]) -> None:
     Check the generic loader contract.
 
     This spec is for comparing loaded studies: each modality is an AnnData
-    object whose feature index is named for a Napistu ontology. It does not
-    require the causal-gene contract fields.
+    object whose feature index is named for the deposit's native ontology.
+    Identifier standardization happens downstream. It does not require the
+    causal-gene contract fields.
 
     Parameters
     ----------
@@ -107,8 +107,8 @@ def _validate_causal_gene_contract_obs(
 
 def _validate_var_index(var: pd.DataFrame, modality_name: str) -> None:
     index_name = var.index.name
-    if index_name not in ALLOWED_VAR_INDEX_NAMES:
+    if index_name is None or str(index_name).strip() == "":
         raise ValueError(
-            f"{modality_name} var index must be named for a Napistu ontology "
-            f"{ALLOWED_VAR_INDEX_NAMES}; got {index_name!r}."
+            f"{modality_name} var index must be named for the deposit's "
+            f"native feature ontology; got {index_name!r}."
         )

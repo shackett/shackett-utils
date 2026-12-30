@@ -48,5 +48,12 @@ def test_should_raise_when_var_index_is_unnamed():
     adata = _loader_adata()
     adata.var.index.name = None
 
-    with pytest.raises(ValueError, match="Napistu ontology"):
+    with pytest.raises(ValueError, match="native feature ontology"):
         validate_dataset(adata)
+
+
+def test_should_accept_dataset_when_features_keep_native_gene_symbols():
+    adata = _loader_adata()
+    adata.var.index = pd.Index(["NDUFS1", "HTRA2"], name="gene_symbol")
+
+    validate_dataset(adata)
