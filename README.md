@@ -11,7 +11,7 @@ This is my personal collection of analysis utilities, extracted from various blo
 - Feature-wise regression analysis with batch effect correction  
 - Exploratory data analysis tools for AnnData/MuData objects
 - Statistical utilities with proper multiple testing correction
-- Dataset loaders that return deposited values (currently: Forny et al. 2023 and Correia et al. 2024)
+- Dataset loaders that return deposited values (currently: Forny et al. 2023, Correia et al. 2024, and Kopajtich et al. 2021)
 - Dataset-specific functions (currently: clinical data imputation)
 
 The package emphasizes working with **AnnData/MuData** data structures and producing **tidy, analysis-ready outputs**.
@@ -81,8 +81,10 @@ results = mdata_eda.analyze_pc_metadata_correlation_mudata(
 from shackett_utils.datasets import (
     load_correia,
     load_forny,
+    load_kopajtich,
     normalize_correia,
     normalize_forny,
+    normalize_kopajtich,
     validate_causal_gene_contract,
     validate_dataset,
 )
@@ -101,6 +103,10 @@ normalize_forny(mdata)
 # Unimodal studies can return AnnData. Correia values are already log2.
 adata = load_correia("path/to/correia/supplemental")
 normalize_correia(adata)
+
+# Kopajtich keeps TMT bridges until bridge-ratio normalization.
+mdata = load_kopajtich("path/to/kopajtich/zenodo")
+normalize_kopajtich(mdata)
 
 # Existing analysis path: phenotype imputation plus log2 centering.
 # Requires the datasets and statistics extras.

@@ -30,6 +30,16 @@ CORREIA_SUPPLEMENTAL_DATA_FILES = {
     },
 }
 
+KOPAJTICH_DATA_FILES = {
+    "annotation": "proteomics_annotation.tsv",
+    "proteomics": "proteingroups_not_normalized.tsv",
+    "transcriptomics": "raw_counts.tsv",
+}
+
+KOPAJTICH_BRIDGE_PATTERN = r"^PS[12]\.\d+$"
+KOPAJTICH_VUS_CATEGORIES = ("IIa", "IIb", "IIc")
+KOPAJTICH_DIAGNOSED_CATEGORIES = ("I", "I.m")
+
 CAUSAL_GENE_CONTRACT_OBS_COLUMNS = (
     "causal_gene",
     "truth_tier",
@@ -41,9 +51,4 @@ TRUTH_TIERS = (
     "vus",
     "omics_derived",
     "none",
-)
-
-ALLOWED_VAR_INDEX_NAMES = (
-    "uniprot",
-    "ensembl_gene",
 )
