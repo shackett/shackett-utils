@@ -19,6 +19,17 @@ FORNY_PROTEOMICS_FILE_NAMES_URL = (
     "202502_PHRT-5_MMA_Sample-annotation.txt"
 )
 
+CORREIA_SUPPLEMENTAL_DATA_FILES = {
+    "patients": {
+        "file": "jci.insight.178645.sdd1.xlsx",
+        "sheet": "Data File 1",
+    },
+    "proteomics": {
+        "file": "jci.insight.178645.sdd2.xlsx",
+        "sheet": "Data File 2",
+    },
+}
+
 CAUSAL_GENE_CONTRACT_OBS_COLUMNS = (
     "causal_gene",
     "truth_tier",
