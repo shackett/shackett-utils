@@ -40,6 +40,19 @@ KOPAJTICH_BRIDGE_PATTERN = r"^PS[12]\.\d+$"
 KOPAJTICH_VUS_CATEGORIES = ("IIa", "IIb", "IIc")
 KOPAJTICH_DIAGNOSED_CATEGORIES = ("I", "I.m")
 
+DEPMAP_RELEASE = "DepMap Public 26Q3"
+CCLE_PROTEOMICS_RELEASE = "2020"
+CCLE_METABOLOMICS_RELEASE = "CCLE 2019"
+
+CCLE_DATA_FILES = {
+    "model": "Model.csv",
+    "transcriptomics": "OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv",
+    "proteomics": "protein_quant_current_normalized.csv",
+    "metabolomics": "CCLE_metabolomics_20190502.csv",
+    "mutations_damaging": "OmicsSomaticMutationsMatrixDamaging.csv",
+    "mutations_hotspot": "OmicsSomaticMutationsMatrixHotspot.csv",
+}
+
 CAUSAL_GENE_CONTRACT_OBS_COLUMNS = (
     "causal_gene",
     "truth_tier",

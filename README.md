@@ -11,7 +11,7 @@ This is my personal collection of analysis utilities, extracted from various blo
 - Feature-wise regression analysis with batch effect correction  
 - Exploratory data analysis tools for AnnData/MuData objects
 - Statistical utilities with proper multiple testing correction
-- Dataset loaders that return deposited values (currently: Forny et al. 2023, Correia et al. 2024, and Kopajtich et al. 2021)
+- Dataset loaders that return deposited values (currently: Forny et al. 2023, Correia et al. 2024, Kopajtich et al. 2021, and CCLE/DepMap)
 - Dataset-specific functions (currently: clinical data imputation)
 
 The package emphasizes working with **AnnData/MuData** data structures and producing **tidy, analysis-ready outputs**.
@@ -79,6 +79,7 @@ results = mdata_eda.analyze_pc_metadata_correlation_mudata(
 ### Dataset loading
 ```python
 from shackett_utils.datasets import (
+    load_ccle,
     load_correia,
     load_forny,
     load_kopajtich,
@@ -107,6 +108,12 @@ normalize_correia(adata)
 # Kopajtich keeps TMT bridges until bridge-ratio normalization.
 mdata = load_kopajtich("path/to/kopajtich/zenodo")
 normalize_kopajtich(mdata)
+
+# CCLE joins DepMap Public 26Q3 RNA and mutation matrices with CCLE
+# proteomics and metabolomics on ModelID. Values stay on the deposited
+# log scale. The metabolomics table was imputed at source.
+mdata = load_ccle("path/to/ccle")
+validate_dataset(mdata)
 
 # Existing analysis path: phenotype imputation plus log2 centering.
 # Requires the datasets and statistics extras.
