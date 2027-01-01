@@ -11,20 +11,28 @@ normalize_correia
 
 import os
 import re
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any, Dict, Optional, Union
 
 import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-from shackett_utils.datasets.constants import CORREIA_SUPPLEMENTAL_DATA_FILES
-from shackett_utils.datasets.validate import validate_dataset
+from shackett_utils.datasets.constants import (
+    CORREIA_REQUIRED_FILES,
+    CORREIA_SUPPLEMENTAL_DATA_FILES,
+)
+from shackett_utils.datasets.paths import resolve_study_dir
+from shackett_utils.datasets.validate import (
+    ensure_required_files,
+    validate_dataset,
+)
 
 _SAMPLE_ID_PATTERN = re.compile(r"^[CP]\d+$")
 _MATRIX_SAMPLE_PATTERN = re.compile(r"^([CP]\d+)(?: \(VUS\))?$")
 
 
-def load_correia(data_dir: str) -> AnnData:
+def load_correia(data_dir: Optional[Union[str, Path]] = None) -> AnnData:
     """
     Load the Correia 2024 dataset with values as deposited.
 
@@ -34,8 +42,10 @@ def load_correia(data_dir: str) -> AnnData:
 
     Parameters
     ----------
-    data_dir : str
+    data_dir : str, Path, or None, default=None
         Path to the directory containing the Correia supplemental Excel files.
+        ``None`` uses ``~/Desktop/DATA/shackett_datasets/correia``.
+        Missing files are downloaded by ``download_correia()``.
 
     Returns
     -------
@@ -44,6 +54,7 @@ def load_correia(data_dir: str) -> AnnData:
         deposited log2 intensities in ``.X``. Missing detections stay NaN.
         Sample obs includes disease group and technical batch.
     """
+    data_dir = str(resolve_study_dir("correia", data_dir))
     supplemental_data = _load_supplemental_data(_get_supplemental_data_paths(data_dir))
     sample_obs = _build_correia_obs(
         supplemental_data["patients"],
@@ -95,28 +106,14 @@ def _get_supplemental_data_paths(
     FileNotFoundError
         If any required file is missing.
     """
-    supplemental_data_paths = {
+    ensure_required_files(supplemental_data_dir, CORREIA_REQUIRED_FILES)
+    return {
         name: {
             "path": os.path.join(supplemental_data_dir, spec["file"]),
             "sheet": spec["sheet"],
         }
         for name, spec in CORREIA_SUPPLEMENTAL_DATA_FILES.items()
     }
-
-    missing_files = [
-        spec
-        for spec in supplemental_data_paths.values()
-        if not os.path.isfile(spec["path"])
-    ]
-    if missing_files:
-        raise FileNotFoundError(
-            "The following files were not found: "
-            f"{missing_files}. Please download Supplemental Data Files 1 and 2 "
-            f"from the Correia paper and place them in the {supplemental_data_dir} "
-            "directory."
-        )
-
-    return supplemental_data_paths
 
 
 def _load_supplemental_data(

@@ -11,7 +11,8 @@ normalize_kopajtich
 
 import os
 import re
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any, Dict, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -22,35 +23,52 @@ from shackett_utils.datasets.constants import (
     KOPAJTICH_BRIDGE_PATTERN,
     KOPAJTICH_DATA_FILES,
     KOPAJTICH_DIAGNOSED_CATEGORIES,
+    KOPAJTICH_REQUIRED_FILES,
+    KOPAJTICH_RNA_PROTOCOL_FILE,
     KOPAJTICH_VUS_CATEGORIES,
 )
-from shackett_utils.datasets.validate import validate_dataset
+from shackett_utils.datasets.paths import resolve_study_dir
+from shackett_utils.datasets.validate import (
+    ensure_required_files,
+    validate_dataset,
+)
 
 _BRIDGE_PATTERN = re.compile(KOPAJTICH_BRIDGE_PATTERN)
 _ENSEMBL_GENE_PATTERN = re.compile(r"^(ENSG\d+)")
 _PAR_Y_SUFFIX = "_PAR_Y"
+_RNA_PROTOCOL_PATH = os.path.join(
+    os.path.dirname(__file__),
+    "data",
+    KOPAJTICH_RNA_PROTOCOL_FILE,
+)
 
 
-def load_kopajtich(data_dir: str) -> MuData:
+def load_kopajtich(data_dir: Optional[Union[str, Path]] = None) -> MuData:
     """
     Load the Kopajtich 2021 dataset with values as deposited.
 
     Keeps samples flagged for the proteomics paper, plus the TMT bridge
     channels used for later batch correction. Protein zeros become NaN.
-    Does not impute, log-transform, or bridge-normalize.
+    Adds RNA protocol labels recovered by matching deposited counts to the
+    Yepez/DROP strand-split fibroblast recounts. Does not impute,
+    log-transform, or bridge-normalize.
 
     Parameters
     ----------
-    data_dir : str
-        Directory containing the Zenodo tables.
+    data_dir : str, Path, or None, default=None
+        Directory containing the Zenodo tables. ``None`` uses
+        ``~/Desktop/DATA/shackett_datasets/kopajtich``. Missing tables
+        are downloaded by ``download_kopajtich()``.
 
     Returns
     -------
     MuData
         MuData with transcriptomics and proteomics modalities. Proteomics
         keeps deposited UniProt IDs, and includes bridge channels marked
-        ``is_bridge`` for ``normalize_kopajtich()``.
+        ``is_bridge`` for ``normalize_kopajtich()``. Sample metadata includes
+        ``strand_specific`` and ``drop_rna_id``; samples without RNA stay NA.
     """
+    data_dir = str(resolve_study_dir("kopajtich", data_dir))
     inputs = _load_kopajtich_inputs(_get_kopajtich_paths(data_dir))
     sample_obs = _build_kopajtich_obs(inputs["annotation"])
     proteomics = _load_kopajtich_proteomics(
@@ -122,21 +140,14 @@ def _get_kopajtich_paths(data_dir: str) -> Dict[str, str]:
     FileNotFoundError
         If any required file is missing.
     """
-    paths = {
+    ensure_required_files(data_dir, KOPAJTICH_REQUIRED_FILES)
+    return {
         "annotation": os.path.join(data_dir, KOPAJTICH_DATA_FILES["annotation"]),
         "proteomics": os.path.join(data_dir, KOPAJTICH_DATA_FILES["proteomics"]),
         "transcriptomics": os.path.join(
             data_dir, KOPAJTICH_DATA_FILES["transcriptomics"]
         ),
     }
-    missing_files = [path for path in paths.values() if not os.path.isfile(path)]
-    if missing_files:
-        raise FileNotFoundError(
-            "The following files were not found: "
-            f"{missing_files}. Please download Zenodo record 4501904 and "
-            f"place the tables in the {data_dir} directory."
-        )
-    return paths
 
 
 def _load_kopajtich_inputs(paths: Dict[str, str]) -> Dict[str, pd.DataFrame]:
@@ -203,8 +214,33 @@ def _build_kopajtich_obs(annotation: pd.DataFrame) -> pd.DataFrame:
             sample_obs["is_bridge"],
         )
     ]
+    sample_obs = sample_obs.join(_load_kopajtich_rna_protocol(), how="left")
     sample_obs.index.name = "sample_id"
     return sample_obs
+
+
+def _load_kopajtich_rna_protocol() -> pd.DataFrame:
+    """
+    Load the recovered OM-to-RNA-protocol map.
+
+    Strand is absent from the Kopajtich Zenodo annotation. The map was built
+    by matching each deposited count profile to the Yepez/DROP non-strand and
+    strand-specific fibroblast recounts.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``strand_specific`` and ``drop_rna_id`` indexed by SAMPLE_ID.
+    """
+    protocol = pd.read_csv(_RNA_PROTOCOL_PATH, sep="\t")
+    protocol["SAMPLE_ID"] = protocol["SAMPLE_ID"].astype(str)
+    protocol["strand_specific"] = protocol["strand_specific"].astype("boolean")
+    protocol["drop_rna_id"] = protocol["drop_rna_id"].astype(str)
+    if protocol["SAMPLE_ID"].duplicated().any():
+        raise ValueError("Kopajtich RNA protocol table has duplicate sample IDs.")
+    if protocol["drop_rna_id"].duplicated().any():
+        raise ValueError("Kopajtich RNA protocol table has duplicate DROP RNA IDs.")
+    return protocol.set_index("SAMPLE_ID")[["strand_specific", "drop_rna_id"]]
 
 
 def _clean_causal_gene(gene_label: Any) -> Any:

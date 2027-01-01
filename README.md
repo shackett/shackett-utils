@@ -11,7 +11,7 @@ This is my personal collection of analysis utilities, extracted from various blo
 - Feature-wise regression analysis with batch effect correction  
 - Exploratory data analysis tools for AnnData/MuData objects
 - Statistical utilities with proper multiple testing correction
-- Dataset loaders that return deposited values (currently: Forny et al. 2023, Correia et al. 2024, and Kopajtich et al. 2021)
+- Dataset loaders that return deposited values (currently: Forny et al. 2023, Correia et al. 2024, and Kopajtich et al. 2021), plus a combined loader for those genetic-anchored studies
 - Dataset-specific functions (currently: clinical data imputation)
 
 The package emphasizes working with **AnnData/MuData** data structures and producing **tidy, analysis-ready outputs**.
@@ -79,8 +79,10 @@ results = mdata_eda.analyze_pc_metadata_correlation_mudata(
 ### Dataset loading
 ```python
 from shackett_utils.datasets import (
+    download_genetic_anchored_omics_datasets,
     load_correia,
     load_forny,
+    load_genetic_anchored_omics_datasets,
     load_kopajtich,
     normalize_correia,
     normalize_forny,
@@ -90,9 +92,12 @@ from shackett_utils.datasets import (
 )
 from shackett_utils.applications.forny_etl import forny_etl_and_normalize
 
-# Values as deposited, including proteomics run order.
-# Requires the datasets extra.
-mdata = load_forny("path/to/forny/supplemental")
+# Download the studies into ~/Desktop/DATA/shackett_datasets/<study>.
+download_genetic_anchored_omics_datasets()
+
+# Values as deposited, including proteomics run order and causal genes.
+# Requires the datasets extra. Defaults to the Forny study directory above.
+mdata = load_forny()
 validate_dataset(mdata)
 # Optional: only needed for the causal-gene recovery analysis.
 validate_causal_gene_contract(mdata)
@@ -101,16 +106,20 @@ validate_causal_gene_contract(mdata)
 normalize_forny(mdata)
 
 # Unimodal studies can return AnnData. Correia values are already log2.
-adata = load_correia("path/to/correia/supplemental")
+adata = load_correia()
 normalize_correia(adata)
 
 # Kopajtich keeps TMT bridges until bridge-ratio normalization.
-mdata = load_kopajtich("path/to/kopajtich/zenodo")
+# RNA protocol labels are joined from the packaged OM-to-DROP map.
+mdata = load_kopajtich()
 normalize_kopajtich(mdata)
+
+# Load the genetic-anchored studies together as MuData objects.
+datasets = load_genetic_anchored_omics_datasets()
 
 # Existing analysis path: phenotype imputation plus log2 centering.
 # Requires the datasets and statistics extras.
-normalized = forny_etl_and_normalize("path/to/forny/supplemental")
+normalized = forny_etl_and_normalize()
 ```
 
 ## Package Structure

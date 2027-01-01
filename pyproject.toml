@@ -65,3 +65,6 @@ Repository = "https://github.com/shackett/shackett-utils"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"shackett_utils.datasets" = ["data/*.tsv", "data/*.csv"]

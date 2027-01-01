@@ -2,16 +2,24 @@
 This module contains functions for data normalization and transformation.
 """
 
+from __future__ import annotations
+
 from copy import deepcopy
 from types import SimpleNamespace
-from typing import Tuple, List, Dict, Union, Optional
+from typing import Tuple, List, Dict, Union, Optional, TYPE_CHECKING
 import warnings
 
 import numpy as np
 import scipy.sparse as sp
 from anndata import AnnData
 
-import matplotlib.pyplot as plt
+from shackett_utils.utils.optional import (
+    import_matplotlib_pyplot,
+    require_matplotlib,
+)
+
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
 
 
 CENTERING_DEFS = SimpleNamespace(
@@ -20,6 +28,7 @@ CENTERING_DEFS = SimpleNamespace(
 )
 
 
+@require_matplotlib
 def plot_feature_counts_histogram(
     adata: AnnData,
     min_counts: int = 10,
@@ -65,6 +74,8 @@ def plot_feature_counts_histogram(
         - matplotlib.figure.Figure: The figure object
         - matplotlib.axes.Axes: The axes object
     """
+    plt = import_matplotlib_pyplot()
+
     # Select the matrix to use (X or a specific layer)
     if layer is None:
         matrix = adata.X

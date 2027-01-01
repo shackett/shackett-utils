@@ -21,15 +21,15 @@ from shackett_utils.datasets.forny import load_forny, normalize_forny
 from shackett_utils.statistics import transform
 
 
-def forny_etl_and_normalize(supplemental_data_dir: str) -> MuData:
+def forny_etl_and_normalize(supplemental_data_dir: str | None = None) -> MuData:
     """
     Load the Forny 2023 dataset and return a normalized MuData object.
 
     Parameters
     ----------
-    supplemental_data_dir : str
-        Path to the directory containing the supplemental Excel files from the
-        Forny paper (MOESM3 and MOESM4).
+    supplemental_data_dir : str or None, default=None
+        Path to the directory containing the Forny supplemental files.
+        ``None`` uses ``~/Desktop/DATA/shackett_datasets/forny``.
 
     Returns
     -------

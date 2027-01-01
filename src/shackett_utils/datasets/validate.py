@@ -2,7 +2,10 @@
 Validate loaded studies against dataset and analysis specs.
 """
 
-from typing import Iterable, Union
+import os
+import tempfile
+import zipfile
+from typing import Iterable, Mapping, Union
 
 import pandas as pd
 from anndata import AnnData
@@ -12,6 +15,136 @@ from shackett_utils.datasets.constants import (
     CAUSAL_GENE_CONTRACT_OBS_COLUMNS,
     TRUTH_TIERS,
 )
+from shackett_utils.utils.io_utils import (
+    download_url,
+    extract_zip_member,
+)
+
+
+def ensure_required_files(
+    data_dir: str,
+    required_files: Mapping[str, Mapping[str, str]],
+    download: bool = True,
+) -> None:
+    """
+    Make sure required dataset files are present in ``data_dir``.
+
+    Missing files are downloaded from their original URLs when possible.
+    Archive members are extracted from the source zip. Files that need a
+    manual extraction step are left for the caller and reported with the
+    original URL.
+
+    Parameters
+    ----------
+    data_dir : str
+        Directory that should contain the study files.
+    required_files : Mapping[str, Mapping[str, str]]
+        Local filename to source metadata. Each value must include ``url``.
+        Optional keys are ``archive_member`` and ``prepare``.
+    download : bool, default=True
+        If True, download or extract missing files that can be obtained
+        automatically.
+
+    Raises
+    ------
+    FileNotFoundError
+        If any required file is still missing. The error lists each missing
+        path, its source URL, and any extraction step.
+    """
+    missing = _missing_required_files(data_dir, required_files)
+    download_error = None
+    if missing and download:
+        try:
+            _download_missing_required_files(data_dir, required_files, missing)
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+            download_error = exc
+        missing = _missing_required_files(data_dir, required_files)
+    if not missing:
+        return
+    raise FileNotFoundError(
+        _missing_required_files_message(
+            data_dir,
+            required_files,
+            missing,
+            download_error,
+        )
+    )
+
+
+def _missing_required_files(
+    data_dir: str,
+    required_files: Mapping[str, Mapping[str, str]],
+) -> list[str]:
+    return [
+        filename
+        for filename in required_files
+        if not os.path.isfile(os.path.join(data_dir, filename))
+    ]
+
+
+def _download_missing_required_files(
+    data_dir: str,
+    required_files: Mapping[str, Mapping[str, str]],
+    missing: list[str],
+) -> None:
+    os.makedirs(data_dir, exist_ok=True)
+    archive_paths: dict[str, str] = {}
+    try:
+        for filename in missing:
+            spec = required_files[filename]
+            if spec.get("prepare"):
+                continue
+            dest_path = os.path.join(data_dir, filename)
+            archive_member = spec.get("archive_member")
+            if archive_member:
+                archive_url = spec["url"]
+                if archive_url not in archive_paths:
+                    archive_paths[archive_url] = _download_archive(archive_url)
+                extract_zip_member(
+                    archive_paths[archive_url],
+                    archive_member,
+                    dest_path,
+                )
+            else:
+                download_url(spec["url"], dest_path)
+    finally:
+        for archive_path in archive_paths.values():
+            if os.path.exists(archive_path):
+                os.unlink(archive_path)
+
+
+def _download_archive(url: str) -> str:
+    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+        archive_path = tmp.name
+    download_url(url, archive_path)
+    return archive_path
+
+
+def _missing_required_files_message(
+    data_dir: str,
+    required_files: Mapping[str, Mapping[str, str]],
+    missing: list[str],
+    download_error: Exception | None,
+) -> str:
+    details = []
+    for filename in missing:
+        spec = required_files[filename]
+        path = os.path.join(data_dir, filename)
+        parts = [f"{path} (source: {spec['url']}"]
+        if spec.get("archive_member"):
+            parts.append(f"; extract {spec['archive_member']}")
+        if spec.get("prepare"):
+            parts.append(f"; {spec['prepare']}")
+        parts.append(")")
+        details.append("".join(parts))
+    message = (
+        "The following files were not found: "
+        + "; ".join(details)
+        + f". Place the required files in the {data_dir} directory."
+    )
+    if download_error is not None:
+        message += f" Automatic download failed: {download_error}."
+    return message
 
 
 def validate_dataset(data: Union[MuData, AnnData]) -> None:

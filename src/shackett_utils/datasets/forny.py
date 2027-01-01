@@ -12,7 +12,8 @@ read_forny_inputs
 """
 
 import os
-from typing import Any, Dict, Tuple
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple, Union
 
 import pandas as pd
 from anndata import AnnData
@@ -22,31 +23,42 @@ import shackett_utils.genomics.adata_processing as processing
 from shackett_utils.datasets.constants import (
     FORNY_CAUSAL_GENE_FILE,
     FORNY_PROTEOMICS_FILE_NAMES_URL,
+    FORNY_REQUIRED_FILES,
     FORNY_SUPPLEMENTAL_DATA_FILES,
 )
-from shackett_utils.datasets.validate import validate_dataset
+from shackett_utils.datasets.download import install_packaged_forny_causal_genes
+from shackett_utils.datasets.paths import resolve_study_dir
+from shackett_utils.datasets.validate import (
+    ensure_required_files,
+    validate_dataset,
+)
 
 
-def load_forny(data_dir: str) -> MuData:
+def load_forny(data_dir: Optional[Union[str, Path]] = None) -> MuData:
     """
     Load the Forny 2023 dataset with values as deposited.
 
-    Reads the supplemental Excel files, builds a MuData object, and adds
-    proteomics run order to sample metadata. Does not impute, transform, or
-    normalize.
+    Reads the supplemental Excel files and Supplementary Table 1, builds a
+    MuData object, and adds proteomics run order plus causal-gene fields to
+    sample metadata. Does not impute, transform, or normalize.
 
     Parameters
     ----------
-    data_dir : str
-        Path to the directory containing the supplemental Excel files from the
-        Forny paper (MOESM3 and MOESM4).
+    data_dir : str, Path, or None, default=None
+        Path to the directory containing the Forny supplemental files:
+        MOESM3, MOESM4, and ``42255_2022_720_MOESM1_ESM_sup_tab1.csv``.
+        ``None`` uses ``~/Desktop/DATA/shackett_datasets/forny``.
+        Missing Excel files are downloaded from the original supplements.
+        The causal-gene CSV is installed from the packaged table.
 
     Returns
     -------
     MuData
         MuData with transcriptomics and proteomics modalities and raw
-        phenotypes plus proteomics_runorder in obs.
+        phenotypes, proteomics_runorder, causal_gene, truth_tier, and
+        is_control in obs.
     """
+    data_dir = str(resolve_study_dir("forny", data_dir))
     supplemental_data, run_order = read_forny_inputs(data_dir)
     phenotypes_df = _add_forny_contract_obs(
         supplemental_data["phenotypes"],
@@ -90,7 +102,8 @@ def read_forny_inputs(
     Parameters
     ----------
     data_dir : str
-        Directory containing the supplemental Excel files.
+        Directory containing the supplemental Excel files and causal-gene
+        table.
 
     Returns
     -------
@@ -118,8 +131,6 @@ def _load_forny_causal_genes(data_dir: str) -> pd.Series:
         HGNC symbols indexed by patient_id. Missing diagnoses stay as NA.
     """
     causal_gene_path = os.path.join(data_dir, FORNY_CAUSAL_GENE_FILE)
-    if not os.path.isfile(causal_gene_path):
-        return pd.Series(dtype="object")
     causal_genes = pd.read_csv(causal_gene_path)
     return causal_genes.set_index("sample_id")["variant_hgnc_symbol"]
 
@@ -141,13 +152,10 @@ def _add_forny_contract_obs(
     Returns
     -------
     pd.DataFrame
-        Phenotypes with is_control, plus causal_gene and truth_tier when
-        those annotations are available.
+        Phenotypes with is_control, causal_gene, and truth_tier.
     """
     annotated = phenotypes_df.copy()
     annotated["is_control"] = annotated["case"] == 0
-    if causal_genes.empty:
-        return annotated
     annotated["causal_gene"] = causal_genes.reindex(annotated.index)
     annotated["truth_tier"] = "none"
     annotated.loc[annotated["causal_gene"].notna(), "truth_tier"] = "diagnosed"
@@ -194,7 +202,7 @@ def _get_supplemental_data_paths(
     supplemental_data_dir: str,
 ) -> Dict[str, Dict[str, Any]]:
     """
-    Resolve paths to supplemental data files and validate they exist.
+    Resolve paths to supplemental data files and ensure they exist.
 
     Parameters
     ----------
@@ -211,20 +219,12 @@ def _get_supplemental_data_paths(
     FileNotFoundError
         If any required file is missing.
     """
-    supplemental_data_paths = {
+    install_packaged_forny_causal_genes(supplemental_data_dir)
+    ensure_required_files(supplemental_data_dir, FORNY_REQUIRED_FILES)
+    return {
         x: {"path": os.path.join(supplemental_data_dir, y["file"]), "sheet": y["sheet"]}
         for x, y in FORNY_SUPPLEMENTAL_DATA_FILES.items()
     }
-
-    missing_files = [
-        x for x in supplemental_data_paths.values() if not os.path.isfile(x["path"])
-    ]
-    if missing_files:
-        raise FileNotFoundError(
-            f"The following files were not found: {missing_files}. Please download the files from the Forny paper and place them in the {supplemental_data_dir} directory."
-        )
-
-    return supplemental_data_paths
 
 
 def _load_forny_mudata(
