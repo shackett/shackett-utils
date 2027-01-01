@@ -2,6 +2,7 @@
 Dataset loaders that return values as deposited.
 """
 
+from shackett_utils.datasets.ccle import load_ccle
 from shackett_utils.datasets.correia import load_correia, normalize_correia
 from shackett_utils.datasets.download import (
     download_correia,
@@ -24,6 +25,7 @@ __all__ = [
     "download_forny",
     "download_genetic_anchored_omics_datasets",
     "download_kopajtich",
+    "load_ccle",
     "load_correia",
     "load_forny",
     "load_genetic_anchored_omics_datasets",
