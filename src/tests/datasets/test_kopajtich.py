@@ -1,5 +1,8 @@
 """Tests for the Kopajtich dataset loader."""
 
+import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +13,12 @@ from shackett_utils.datasets import (
     validate_causal_gene_contract,
     validate_dataset,
 )
-from shackett_utils.datasets.constants import KOPAJTICH_DATA_FILES
+from shackett_utils.datasets.constants import (
+    KOPAJTICH_DATA_FILES,
+    KOPAJTICH_RAW_DATA_URL,
+    KOPAJTICH_RNA_PROTOCOL_FILE,
+)
+from shackett_utils.datasets.kopajtich import _load_kopajtich_rna_protocol
 
 
 PAPER_SAMPLES = ["C01", "P01", "P02", "P03", "OM75219_1"]
@@ -199,10 +207,40 @@ def test_should_load_deposited_kopajtich_values_when_files_exist(
     assert bool(proteomics.obs.loc["PS1.1", "is_bridge"])
     assert pd.isna(proteomics.obs.loc["PS1.1", "causal_gene"])
     assert list(proteomics.obs.loc[PAPER_SAMPLES, "tmt_batch"]) == [1, 1, 1, 2, 2]
+    assert "strand_specific" in transcriptomics.obs.columns
+    assert "drop_rna_id" in transcriptomics.obs.columns
+    assert transcriptomics.obs.loc[["C01", "P01", "P02", "P03"], "strand_specific"].isna().all()
+    assert not bool(transcriptomics.obs.loc["OM75219_1", "strand_specific"])
+    assert transcriptomics.obs.loc["OM75219_1", "drop_rna_id"] == "R0053"
+    assert pd.isna(proteomics.obs.loc["PS1.1", "strand_specific"])
+
+
+def test_should_load_recovered_rna_protocol_for_deposited_samples():
+    protocol = _load_kopajtich_rna_protocol()
+
+    assert len(protocol) == 146
+    assert protocol.index.is_unique
+    assert protocol["drop_rna_id"].is_unique
+    assert int((~protocol["strand_specific"]).sum()) == 18
+    assert not bool(protocol.loc["OM06865", "strand_specific"])
+    assert protocol.loc["OM06865", "drop_rna_id"] == "R58657"
+    assert bool(protocol.loc["OM56505", "strand_specific"])
+    assert (
+        Path(__file__).parents[2]
+        / "shackett_utils"
+        / "datasets"
+        / "data"
+        / KOPAJTICH_RNA_PROTOCOL_FILE
+    ).is_file()
 
 
 def test_should_raise_when_kopajtich_files_are_missing(tmp_path):
-    with pytest.raises(FileNotFoundError, match="were not found"):
+    with pytest.raises(FileNotFoundError, match=re.escape(KOPAJTICH_RAW_DATA_URL)):
+        load_kopajtich(str(tmp_path))
+    with pytest.raises(
+        FileNotFoundError,
+        match="raw_data/proteomics_annotation.tsv",
+    ):
         load_kopajtich(str(tmp_path))
 
 
