@@ -3,13 +3,21 @@
 import zipfile
 from pathlib import Path
 
+import gzip
+import pytest
+
 from shackett_utils.datasets import (
+    download_ccle,
     download_correia,
     download_forny,
     download_genetic_anchored_omics_datasets,
     download_kopajtich,
 )
 from shackett_utils.datasets.constants import (
+    CCLE_DATA_FILES,
+    CCLE_EXPRESSION_FILE,
+    CCLE_PROTEOMICS_URL,
+    CCLE_REQUIRED_FILES,
     CORREIA_REQUIRED_FILES,
     DEFAULT_DATASETS_DIR,
     FORNY_CAUSAL_GENE_FILE,
@@ -26,6 +34,7 @@ def test_should_default_dataset_root_to_desktop_shackett_datasets():
     ).expanduser()
     assert resolve_datasets_dir() == DEFAULT_DATASETS_DIR
     assert resolve_study_dir("forny") == DEFAULT_DATASETS_DIR / "forny"
+    assert resolve_study_dir("ccle") == DEFAULT_DATASETS_DIR / "ccle"
 
 
 def test_should_download_forny_files_into_study_directory(tmp_path, monkeypatch):
@@ -86,6 +95,60 @@ def test_should_extract_kopajtich_tables_into_study_directory(
     assert study_dir == tmp_path / "kopajtich"
     for filename in KOPAJTICH_REQUIRED_FILES:
         assert (study_dir / filename).read_text() == "kopajtich\n"
+
+
+def test_should_download_ccle_files_into_study_directory(tmp_path, monkeypatch):
+    study_dir = tmp_path / "ccle"
+    study_dir.mkdir()
+    for filename in (
+        CCLE_DATA_FILES["model"],
+        CCLE_EXPRESSION_FILE,
+        CCLE_DATA_FILES["mutations_damaging"],
+        CCLE_DATA_FILES["mutations_hotspot"],
+    ):
+        (study_dir / filename).write_bytes(b"depmap-26q3")
+
+    def _fake_download(url, path, timeout=30, max_retries=3):
+        if url == CCLE_PROTEOMICS_URL:
+            with gzip.open(path, "wb") as handle:
+                handle.write(b"proteomics\n")
+            return
+        Path(path).write_bytes(b"ccle")
+
+    monkeypatch.setattr(
+        "shackett_utils.datasets.validate.download_url",
+        _fake_download,
+    )
+
+    downloaded_dir = download_ccle(tmp_path)
+
+    assert downloaded_dir == study_dir
+    for filename in CCLE_REQUIRED_FILES:
+        assert (study_dir / filename).is_file()
+    assert (study_dir / CCLE_EXPRESSION_FILE).read_bytes() == b"depmap-26q3"
+    assert (
+        study_dir / "protein_quant_current_normalized.csv"
+    ).read_bytes() == b"proteomics\n"
+    assert (
+        study_dir / CCLE_DATA_FILES["metabolomics"]
+    ).read_bytes() == b"ccle"
+
+
+def test_should_raise_when_depmap_26q3_files_are_missing(tmp_path, monkeypatch):
+    def _fake_download(url, path, timeout=30, max_retries=3):
+        if url == CCLE_PROTEOMICS_URL:
+            with gzip.open(path, "wb") as handle:
+                handle.write(b"proteomics\n")
+            return
+        Path(path).write_bytes(b"ccle")
+
+    monkeypatch.setattr(
+        "shackett_utils.datasets.validate.download_url",
+        _fake_download,
+    )
+
+    with pytest.raises(FileNotFoundError, match="DepMap Public 26Q3"):
+        download_ccle(tmp_path)
 
 
 def test_should_download_all_genetic_anchored_studies(tmp_path, monkeypatch):

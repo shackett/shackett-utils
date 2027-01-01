@@ -17,6 +17,7 @@ from shackett_utils.datasets import (
 )
 from shackett_utils.datasets.constants import (
     FORNY_CAUSAL_GENE_FILE,
+    FORNY_EXOMIZER_FILE,
     FORNY_MOESM3_URL,
     FORNY_SUPPLEMENTAL_DATA_FILES as DATASET_FORNY_FILES,
 )
@@ -104,7 +105,10 @@ def forny_data_dir(tmp_path, monkeypatch):
     original_read_csv = pd.read_csv
 
     def _fake_read_csv(path, *args, **kwargs):
-        if str(path).endswith(FORNY_CAUSAL_GENE_FILE):
+        path_str = str(path)
+        if path_str.endswith(FORNY_CAUSAL_GENE_FILE) or path_str.endswith(
+            FORNY_EXOMIZER_FILE
+        ):
             return original_read_csv(path, *args, **kwargs)
         return annotation.copy()
 
@@ -147,6 +151,68 @@ def test_should_load_deposited_forny_values_when_files_exist(forny_data_dir):
 def test_should_raise_when_forny_files_are_missing(tmp_path):
     with pytest.raises(FileNotFoundError, match=re.escape(FORNY_MOESM3_URL)):
         load_forny(str(tmp_path))
+
+
+def test_should_warn_when_forny_exomizer_file_is_missing(forny_data_dir, caplog):
+    with caplog.at_level("WARNING"):
+        mdata = load_forny(str(forny_data_dir))
+
+    assert "gene_calls" not in mdata.uns
+    assert "Exomizer results were not found" in caplog.text
+
+
+def test_should_load_forny_exomizer_calls_when_file_is_present(forny_data_dir):
+    rankings = pd.DataFrame(
+        {
+            "sample_id": ["MMA001", "MMA001"],
+            "pipeline": ["exomiser", "exomiser"],
+            "RANK": [1, 2],
+            "GENE_SYMBOL": ["MMUT", "MMUT"],
+            "ENTREZ_GENE_ID": [4594, 4594],
+            "MOI": ["AR", "AD"],
+            "P-VALUE": [0.0001, 0.01],
+            "EXOMISER_GENE_COMBINED_SCORE": [0.97, 0.12],
+        }
+    )
+    rankings.to_csv(forny_data_dir / FORNY_EXOMIZER_FILE, index=False)
+
+    mdata = load_forny(str(forny_data_dir))
+
+    gene_calls = mdata.uns["gene_calls"]
+    assert gene_calls["source"] == "exomizer"
+    table = gene_calls["table"]
+    first = table.loc[table["sample_id"] == "MMA001"].iloc[0]
+    assert first["gene_symbol"] == "MMUT"
+    assert first["rank"] == 1
+    assert first["score"] == 0.97
+    assert first["gene_id"] == "4594"
+    assert list(table.columns) == [
+        "sample_id",
+        "gene_symbol",
+        "gene_id",
+        "rank",
+        "score",
+        "call_types",
+        "pipeline",
+        "moi",
+        "p_value",
+    ]
+
+
+def test_should_keep_non_numeric_forny_entrez_id(forny_data_dir):
+    rankings = pd.DataFrame(
+        {
+            "sample_id": ["MMA001"],
+            "RANK": [1],
+            "GENE_SYMBOL": ["MMUT"],
+            "ENTREZ_GENE_ID": ["not-an-id"],
+        }
+    )
+    rankings.to_csv(forny_data_dir / FORNY_EXOMIZER_FILE, index=False)
+
+    mdata = load_forny(str(forny_data_dir))
+
+    assert mdata.uns["gene_calls"]["table"].iloc[0]["gene_id"] == "not-an-id"
 
 
 def test_should_install_packaged_forny_causal_gene_file_when_missing(

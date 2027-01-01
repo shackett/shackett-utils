@@ -41,7 +41,7 @@ def resolve_study_dir(
     Parameters
     ----------
     study_name : str
-        One of ``forny``, ``correia``, or ``kopajtich``.
+        One of ``forny``, ``correia``, ``kopajtich``, or ``ccle``.
     data_dir : str, Path, or None, default=None
         Study directory. ``None`` uses
         ``~/Desktop/DATA/shackett_datasets/<study>``.

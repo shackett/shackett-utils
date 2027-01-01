@@ -7,6 +7,7 @@ STUDY_DIR_NAMES = {
     "forny": "forny",
     "correia": "correia",
     "kopajtich": "kopajtich",
+    "ccle": "ccle",
 }
 
 FORNY_SUPPLEMENTAL_DATA_FILES = {
@@ -22,6 +23,7 @@ FORNY_SUPPLEMENTAL_DATA_FILES = {
 }
 
 FORNY_CAUSAL_GENE_FILE = "42255_2022_720_MOESM1_ESM_sup_tab1.csv"
+FORNY_EXOMIZER_FILE = "exomiser_genes_v1.csv"
 FORNY_MOESM1_PDF = "42255_2022_720_MOESM1_ESM.pdf"
 FORNY_MOESM3_URL = (
     "https://static-content.springer.com/esm/"
@@ -130,14 +132,68 @@ KOPAJTICH_DIAGNOSED_CATEGORIES = ("I", "I.m")
 DEPMAP_RELEASE = "DepMap Public 26Q3"
 CCLE_PROTEOMICS_RELEASE = "2020"
 CCLE_METABOLOMICS_RELEASE = "CCLE 2019"
+CCLE_PROTEOMICS_URL = (
+    "https://gygi.hms.harvard.edu/data/ccle/"
+    "protein_quant_current_normalized.csv.gz"
+)
+CCLE_METABOLOMICS_URL = (
+    "https://data.broadinstitute.org/ccle/CCLE_metabolomics_20190502.csv"
+)
+CCLE_EXPRESSION_FILE = "OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv"
+
+
+def _depmap_26q3_url(filename: str) -> str:
+    return (
+        "https://depmap.org/portal/data_page/"
+        "?tab=allData&releasename=DepMap%20Public%2026Q3"
+        f"&filename={filename}"
+    )
+
 
 CCLE_DATA_FILES = {
     "model": "Model.csv",
-    "transcriptomics": "OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv",
+    "transcriptomics": CCLE_EXPRESSION_FILE,
     "proteomics": "protein_quant_current_normalized.csv",
     "metabolomics": "CCLE_metabolomics_20190502.csv",
     "mutations_damaging": "OmicsSomaticMutationsMatrixDamaging.csv",
     "mutations_hotspot": "OmicsSomaticMutationsMatrixHotspot.csv",
+}
+CCLE_REQUIRED_FILES = {
+    "Model.csv": {
+        "url": _depmap_26q3_url("Model.csv"),
+        "prepare": "Download DepMap Public 26Q3 Model.csv from the DepMap portal",
+    },
+    CCLE_EXPRESSION_FILE: {
+        "url": _depmap_26q3_url(CCLE_EXPRESSION_FILE),
+        "prepare": (
+            "Download DepMap Public 26Q3 "
+            "OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv "
+            "from the DepMap portal"
+        ),
+    },
+    "OmicsSomaticMutationsMatrixDamaging.csv": {
+        "url": _depmap_26q3_url("OmicsSomaticMutationsMatrixDamaging.csv"),
+        "prepare": (
+            "Download DepMap Public 26Q3 "
+            "OmicsSomaticMutationsMatrixDamaging.csv from the DepMap portal"
+        ),
+    },
+    "OmicsSomaticMutationsMatrixHotspot.csv": {
+        "url": _depmap_26q3_url("OmicsSomaticMutationsMatrixHotspot.csv"),
+        "prepare": (
+            "Download DepMap Public 26Q3 "
+            "OmicsSomaticMutationsMatrixHotspot.csv from the DepMap portal"
+        ),
+    },
+    "protein_quant_current_normalized.csv": {
+        "url": CCLE_PROTEOMICS_URL,
+        "gzip": True,
+        "timeout": 180,
+    },
+    "CCLE_metabolomics_20190502.csv": {
+        "url": CCLE_METABOLOMICS_URL,
+        "timeout": 120,
+    },
 }
 
 CAUSAL_GENE_CONTRACT_OBS_COLUMNS = (

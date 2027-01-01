@@ -2,7 +2,9 @@
 Validate loaded studies against dataset and analysis specs.
 """
 
+import gzip
 import os
+import shutil
 import tempfile
 import zipfile
 from typing import Iterable, Mapping, Union
@@ -40,7 +42,8 @@ def ensure_required_files(
         Directory that should contain the study files.
     required_files : Mapping[str, Mapping[str, str]]
         Local filename to source metadata. Each value must include ``url``.
-        Optional keys are ``archive_member`` and ``prepare``.
+        Optional keys are ``archive_member``, ``gzip``, ``timeout``,
+        and ``prepare``.
     download : bool, default=True
         If True, download or extract missing files that can be obtained
         automatically.
@@ -96,28 +99,51 @@ def _download_missing_required_files(
                 continue
             dest_path = os.path.join(data_dir, filename)
             archive_member = spec.get("archive_member")
+            timeout = int(spec.get("timeout", 30))
             if archive_member:
                 archive_url = spec["url"]
                 if archive_url not in archive_paths:
-                    archive_paths[archive_url] = _download_archive(archive_url)
+                    archive_paths[archive_url] = _download_archive(
+                        archive_url,
+                        timeout=timeout,
+                    )
                 extract_zip_member(
                     archive_paths[archive_url],
                     archive_member,
                     dest_path,
                 )
+            elif spec.get("gzip"):
+                _download_gzip(spec["url"], dest_path, timeout=timeout)
             else:
-                download_url(spec["url"], dest_path)
+                download_url(spec["url"], dest_path, timeout=timeout)
     finally:
         for archive_path in archive_paths.values():
             if os.path.exists(archive_path):
                 os.unlink(archive_path)
 
 
-def _download_archive(url: str) -> str:
+def _download_archive(url: str, timeout: int = 30) -> str:
     with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
         archive_path = tmp.name
-    download_url(url, archive_path)
+    download_url(url, archive_path, timeout=timeout)
     return archive_path
+
+
+def _download_gzip(url: str, dest_path: str, timeout: int = 30) -> None:
+    gzip_path = f"{dest_path}.gz"
+    download_url(url, gzip_path, timeout=timeout)
+    try:
+        with gzip.open(gzip_path, "rb") as source:
+            with tempfile.NamedTemporaryFile(
+                delete=False,
+                dir=os.path.dirname(dest_path) or None,
+            ) as tmp:
+                shutil.copyfileobj(source, tmp)
+                tmp_path = tmp.name
+        os.replace(tmp_path, dest_path)
+    finally:
+        if os.path.exists(gzip_path):
+            os.unlink(gzip_path)
 
 
 def _missing_required_files_message(

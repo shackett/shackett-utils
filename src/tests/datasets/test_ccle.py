@@ -3,8 +3,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from mudata import read_h5mu
 
 from shackett_utils.datasets import (
+    GeneCallSet,
     load_ccle,
     validate_causal_gene_contract,
     validate_dataset,
@@ -68,15 +70,25 @@ def _write_ccle_tables(data_dir):
     )
     damaging = pd.DataFrame(
         {
-            "ModelID": ["ACH-000001", "ACH-000002"],
-            "KRAS (3845)": [1.0, 0.0],
-            "TP53 (7157)": [0.0, 1.0],
+            "Unnamed: 0": [0, 1, 2],
+            "SequencingID": ["CDS-1", "CDS-1b", "CDS-2"],
+            "ModelID": ["ACH-000001", "ACH-000001", "ACH-000002"],
+            "ModelConditionID": ["MC-1", "MC-1", "MC-2"],
+            "IsDefaultEntryForModel": ["Yes", "No", "Yes"],
+            "IsDefaultEntryForMC": ["Yes", "No", "Yes"],
+            "KRAS (3845)": [1.0, 0.0, 0.0],
+            "TP53 (7157)": [0.0, 1.0, 1.0],
         }
     )
     hotspot = pd.DataFrame(
         {
-            "ModelID": ["ACH-000001", "ACH-000003"],
-            "KRAS (3845)": [1.0, 0.0],
+            "Unnamed: 0": [0, 1, 2],
+            "SequencingID": ["CDS-1", "CDS-1b", "CDS-3"],
+            "ModelID": ["ACH-000001", "ACH-000001", "ACH-000003"],
+            "ModelConditionID": ["MC-1", "MC-1", "MC-3"],
+            "IsDefaultEntryForModel": ["Yes", "No", "Yes"],
+            "IsDefaultEntryForMC": ["Yes", "No", "Yes"],
+            "KRAS (3845)": [1.0, 0.0, 0.0],
         }
     )
 
@@ -160,6 +172,22 @@ def test_should_load_deposited_ccle_values_when_files_exist(ccle_data_dir, capsy
         "metabolomics": 2,
         "mutations": 3,
     }
+    gene_calls = mdata.uns["gene_calls"]
+    assert gene_calls["source"] == "depmap_mutations"
+    assert gene_calls["release"] == DEPMAP_RELEASE
+    assert gene_calls["sample_ids"] == ["ACH-000001", "ACH-000002", "ACH-000003"]
+    table = gene_calls["table"]
+    kras = table.loc[
+        (table["sample_id"] == "ACH-000001") & (table["gene_symbol"] == "KRAS")
+    ].iloc[0]
+    assert kras["gene_id"] == "3845"
+    assert kras["call_types"] == "damaging,hotspot"
+    assert pd.isna(kras["rank"])
+    tp53 = table.loc[
+        (table["sample_id"] == "ACH-000002") & (table["gene_symbol"] == "TP53")
+    ].iloc[0]
+    assert tp53["call_types"] == "damaging"
+    assert "ACH-000003" not in set(table["sample_id"])
     captured = capsys.readouterr()
     assert "CCLE line counts:" in captured.out
     assert "transcriptomics=2" in captured.out
@@ -168,9 +196,27 @@ def test_should_load_deposited_ccle_values_when_files_exist(ccle_data_dir, capsy
     with pytest.raises(ValueError, match="causal-gene contract columns"):
         validate_causal_gene_contract(mdata)
 
+    restored_calls = GeneCallSet.from_uns(gene_calls)
+    assert restored_calls.samples["ACH-000001"][0].gene_symbol == "KRAS"
+    assert restored_calls.samples["ACH-000003"] == []
 
-def test_should_raise_when_ccle_files_are_missing(tmp_path):
-    with pytest.raises(FileNotFoundError, match="were not found"):
+    write_path = ccle_data_dir / "ccle.h5mu"
+    mdata.write(write_path)
+    restored = read_h5mu(write_path)
+    written_calls = restored.uns["gene_calls"]
+    assert written_calls["source"] == "depmap_mutations"
+    assert list(written_calls["table"]["gene_symbol"]) == list(table["gene_symbol"])
+
+
+def test_should_raise_when_ccle_files_are_missing(tmp_path, monkeypatch):
+    def _fail_download(url, path, timeout=30, max_retries=3):
+        raise OSError(f"unexpected download: {url}")
+
+    monkeypatch.setattr(
+        "shackett_utils.datasets.validate.download_url",
+        _fail_download,
+    )
+    with pytest.raises(FileNotFoundError, match="DepMap Public 26Q3"):
         load_ccle(str(tmp_path))
 
 
