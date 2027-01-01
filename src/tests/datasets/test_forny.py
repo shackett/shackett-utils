@@ -1,5 +1,6 @@
 """Tests for the Forny dataset loader."""
 
+import re
 from importlib.metadata import version
 
 import numpy as np
@@ -16,6 +17,7 @@ from shackett_utils.datasets import (
 )
 from shackett_utils.datasets.constants import (
     FORNY_CAUSAL_GENE_FILE,
+    FORNY_MOESM3_URL,
     FORNY_SUPPLEMENTAL_DATA_FILES as DATASET_FORNY_FILES,
 )
 
@@ -143,19 +145,19 @@ def test_should_load_deposited_forny_values_when_files_exist(forny_data_dir):
 
 
 def test_should_raise_when_forny_files_are_missing(tmp_path):
-    with pytest.raises(FileNotFoundError, match="were not found"):
+    with pytest.raises(FileNotFoundError, match=re.escape(FORNY_MOESM3_URL)):
         load_forny(str(tmp_path))
 
 
-def test_should_load_forny_without_causal_gene_file(forny_data_dir):
+def test_should_install_packaged_forny_causal_gene_file_when_missing(
+    forny_data_dir,
+):
     (forny_data_dir / FORNY_CAUSAL_GENE_FILE).unlink()
 
     mdata = load_forny(str(forny_data_dir))
 
-    validate_dataset(mdata)
-    assert "causal_gene" not in mdata["proteomics"].obs.columns
-    with pytest.raises(ValueError, match="causal-gene contract columns"):
-        validate_causal_gene_contract(mdata)
+    assert (forny_data_dir / FORNY_CAUSAL_GENE_FILE).is_file()
+    assert mdata["proteomics"].obs.loc["MMA001", "causal_gene"] == "MMUT"
 
 
 def test_should_keep_existing_forny_etl_import_and_normalize(forny_data_dir):

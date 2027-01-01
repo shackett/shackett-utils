@@ -1,5 +1,7 @@
 """Tests for the Correia dataset loader."""
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +12,10 @@ from shackett_utils.datasets import (
     validate_causal_gene_contract,
     validate_dataset,
 )
-from shackett_utils.datasets.constants import CORREIA_SUPPLEMENTAL_DATA_FILES
+from shackett_utils.datasets.constants import (
+    CORREIA_SDD1_URL,
+    CORREIA_SUPPLEMENTAL_DATA_FILES,
+)
 
 
 def _write_correia_excels(data_dir):
@@ -121,7 +126,7 @@ def test_should_load_deposited_correia_values_when_files_exist(correia_data_dir)
 
 
 def test_should_raise_when_correia_files_are_missing(tmp_path):
-    with pytest.raises(FileNotFoundError, match="were not found"):
+    with pytest.raises(FileNotFoundError, match=re.escape(CORREIA_SDD1_URL)):
         load_correia(str(tmp_path))
 
 
