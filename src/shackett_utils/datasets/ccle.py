@@ -9,7 +9,8 @@ load_ccle
 
 import os
 import re
-from typing import Dict, Iterable, List, Optional, Tuple
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Tuple, Union
 
 import pandas as pd
 from anndata import AnnData
@@ -19,12 +20,18 @@ from shackett_utils.datasets.constants import (
     CCLE_DATA_FILES,
     CCLE_METABOLOMICS_RELEASE,
     CCLE_PROTEOMICS_RELEASE,
+    CCLE_REQUIRED_FILES,
     DEPMAP_RELEASE,
 )
-from shackett_utils.datasets.validate import validate_dataset
+from shackett_utils.datasets.gene_calls import GeneCall, GeneCallSet
+from shackett_utils.datasets.paths import resolve_study_dir
+from shackett_utils.datasets.validate import (
+    ensure_required_files,
+    validate_dataset,
+)
 
 _TENPX_SUFFIX = re.compile(r"_TenPx\d+$")
-_EXPRESSION_METADATA_COLUMNS = (
+_DEPMAP_PROFILE_METADATA_COLUMNS = (
     "SequencingID",
     "ModelID",
     "ModelConditionID",
@@ -48,7 +55,7 @@ _MODEL_OBS_COLUMNS = (
 )
 
 
-def load_ccle(data_dir: str) -> MuData:
+def load_ccle(data_dir: Optional[Union[str, Path]] = None) -> MuData:
     """
     Load CCLE RNA, protein, metabolite, and mutation tables as deposited.
 
@@ -64,9 +71,12 @@ def load_ccle(data_dir: str) -> MuData:
 
     Parameters
     ----------
-    data_dir : str
-        Directory containing the pinned DepMap 26Q3 tables, the CCLE 2019
+    data_dir : str, Path, or None, default=None
+        Directory containing the DepMap Public 26Q3 tables, the CCLE 2019
         metabolomics CSV, and the normalized CCLE TMT proteomics matrix.
+        ``None`` uses ``~/Desktop/DATA/shackett_datasets/ccle``. Missing
+        proteomics and metabolomics files are downloaded. The 26Q3 DepMap
+        files must be placed in the study directory.
 
     Returns
     -------
@@ -74,7 +84,9 @@ def load_ccle(data_dir: str) -> MuData:
         MuData with transcriptomics, proteomics, metabolomics, and mutations
         modalities. Mutation calls are stored in the ``damaging`` and
         ``hotspot`` layers. ``uns["line_counts"]`` reports lines per modality.
+        ``uns["gene_calls"]`` stores the shared per-line mutation call table.
     """
+    data_dir = str(resolve_study_dir("ccle", data_dir))
     paths = _get_ccle_paths(data_dir)
     model_obs = _load_model_obs(paths["model"])
     transcriptomics = _load_expression(paths["transcriptomics"], model_obs)
@@ -105,6 +117,7 @@ def load_ccle(data_dir: str) -> MuData:
     mdata.uns["metabolomics_release"] = CCLE_METABOLOMICS_RELEASE
     mdata.uns["metabolomics_imputed_at_source"] = True
     mdata.uns["proteomics_dropped_replicates"] = dropped_replicates
+    mdata.uns["gene_calls"] = _mutation_gene_calls(mutations).to_uns()
     validate_dataset(mdata)
     _report_line_counts(line_counts)
     return mdata
@@ -144,6 +157,7 @@ def _get_ccle_paths(data_dir: str) -> Dict[str, str]:
     FileNotFoundError
         If any required file is missing.
     """
+    _ensure_ccle_files(data_dir)
     paths = {}
     missing_files = []
     for name, filename in CCLE_DATA_FILES.items():
@@ -168,6 +182,25 @@ def _get_ccle_paths(data_dir: str) -> Dict[str, str]:
             f"{data_dir} directory."
         )
     return paths
+
+
+def _ensure_ccle_files(data_dir: str) -> None:
+    """
+    Download missing CCLE files into ``data_dir``.
+
+    Parameters
+    ----------
+    data_dir : str
+        CCLE study directory.
+    """
+    required_files = dict(CCLE_REQUIRED_FILES)
+    proteomics_csv = os.path.join(
+        data_dir,
+        CCLE_DATA_FILES["proteomics"],
+    )
+    if os.path.isfile(f"{proteomics_csv}.gz"):
+        required_files.pop(CCLE_DATA_FILES["proteomics"], None)
+    ensure_required_files(data_dir, required_files)
 
 
 def _load_model_obs(model_path: str) -> pd.DataFrame:
@@ -254,7 +287,7 @@ def _load_expression(path: str, model_obs: pd.DataFrame) -> AnnData:
     gene_columns = [
         column
         for column in expression.columns
-        if column not in _EXPRESSION_METADATA_COLUMNS
+        if column not in _DEPMAP_PROFILE_METADATA_COLUMNS
         and not str(column).startswith("Unnamed:")
     ]
     if not gene_columns:
@@ -284,8 +317,11 @@ def _select_default_expression_rows(expression: pd.DataFrame) -> pd.DataFrame:
     """
     table = expression.copy()
     if "ModelID" not in table.columns:
-        first_column = table.columns[0]
-        table = table.rename(columns={first_column: "ModelID"})
+        raise ValueError(
+            "Expression table is missing ModelID. "
+            f"{DEPMAP_RELEASE} expression matrices include profile metadata "
+            "and one default row per ModelID."
+        )
     if "IsDefaultEntryForModel" in table.columns:
         default_mask = (
             table["IsDefaultEntryForModel"].astype(str).str.strip().str.lower()
@@ -493,19 +529,35 @@ def _read_mutation_matrix(path: str) -> pd.DataFrame:
         Mutation calls indexed by ModelID.
     """
     matrix = pd.read_csv(path)
-    if "ModelID" in matrix.columns:
-        matrix = matrix.set_index("ModelID")
-    else:
-        first_column = matrix.columns[0]
-        matrix = matrix.rename(columns={first_column: "ModelID"}).set_index("ModelID")
-    matrix.index = matrix.index.astype(str)
-    matrix.index.name = "line_id"
-    if matrix.index.duplicated().any():
+    if "ModelID" not in matrix.columns:
+        raise ValueError(
+            f"{os.path.basename(path)} is missing ModelID. "
+            f"{DEPMAP_RELEASE} mutation matrices include profile metadata "
+            "and one default row per ModelID."
+        )
+    if "IsDefaultEntryForModel" in matrix.columns:
+        default_mask = (
+            matrix["IsDefaultEntryForModel"].astype(str).str.strip().str.lower()
+            == "yes"
+        )
+        matrix = matrix.loc[default_mask].copy()
+        if matrix.empty:
+            raise ValueError(
+                f"{os.path.basename(path)} has no rows with "
+                "IsDefaultEntryForModel == Yes."
+            )
+    matrix["ModelID"] = matrix["ModelID"].astype(str)
+    if matrix["ModelID"].duplicated().any():
         raise ValueError(f"{os.path.basename(path)} has duplicate ModelID values.")
-    unnamed = [column for column in matrix.columns if str(column).startswith("Unnamed:")]
-    if unnamed:
-        matrix = matrix.drop(columns=unnamed)
-    return matrix.apply(pd.to_numeric, errors="coerce")
+    gene_columns = [
+        column
+        for column in matrix.columns
+        if column not in _DEPMAP_PROFILE_METADATA_COLUMNS
+        and not str(column).startswith("Unnamed:")
+    ]
+    matrix = matrix.set_index("ModelID")
+    matrix.index.name = "line_id"
+    return matrix.loc[:, gene_columns].apply(pd.to_numeric, errors="coerce")
 
 
 def _depmap_gene_var(gene_columns: Iterable[str]) -> pd.DataFrame:
@@ -532,6 +584,61 @@ def _depmap_gene_var(gene_columns: Iterable[str]) -> pd.DataFrame:
         index=pd.Index(labels, name="depmap_gene"),
     )
     return var
+
+
+def _mutation_gene_calls(mutations) -> GeneCallSet:
+    """
+    Convert mutation matrices into per-line gene calls.
+
+    Parameters
+    ----------
+    mutations : AnnData
+        Mutations modality with ``damaging`` and ``hotspot`` layers.
+
+    Returns
+    -------
+    GeneCallSet
+        Profiled lines and the genes with a damaging or hotspot call.
+    """
+    samples: Dict[str, List[GeneCall]] = {}
+    damaging = pd.DataFrame(
+        mutations.layers["damaging"],
+        index=mutations.obs_names.astype(str),
+        columns=mutations.var_names.astype(str),
+    )
+    hotspot = pd.DataFrame(
+        mutations.layers["hotspot"],
+        index=mutations.obs_names.astype(str),
+        columns=mutations.var_names.astype(str),
+    )
+    gene_symbols = mutations.var["gene_symbol"].astype(str)
+    entrez_ids = mutations.var["entrez_id"]
+    for line_id in damaging.index:
+        calls = []
+        damaging_row = damaging.loc[line_id]
+        hotspot_row = hotspot.loc[line_id]
+        mutated = (damaging_row.fillna(0) > 0) | (hotspot_row.fillna(0) > 0)
+        for gene_id in mutated[mutated].index:
+            call_types = []
+            if pd.notna(damaging_row[gene_id]) and float(damaging_row[gene_id]) > 0:
+                call_types.append("damaging")
+            if pd.notna(hotspot_row[gene_id]) and float(hotspot_row[gene_id]) > 0:
+                call_types.append("hotspot")
+            entrez_id = entrez_ids.loc[gene_id]
+            calls.append(
+                GeneCall(
+                    gene_symbol=str(gene_symbols.loc[gene_id]),
+                    gene_id=None if pd.isna(entrez_id) else str(entrez_id),
+                    call_types=call_types,
+                    metadata={"depmap_gene": str(gene_id)},
+                )
+            )
+        samples[str(line_id)] = calls
+    return GeneCallSet(
+        source="depmap_mutations",
+        release=DEPMAP_RELEASE,
+        samples=samples,
+    )
 
 
 def _parse_depmap_gene_label(label: str) -> Tuple[str, Optional[str]]:

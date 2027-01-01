@@ -79,6 +79,7 @@ results = mdata_eda.analyze_pc_metadata_correlation_mudata(
 ### Dataset loading
 ```python
 from shackett_utils.datasets import (
+    download_ccle,
     download_genetic_anchored_omics_datasets,
     load_ccle,
     load_correia,
@@ -119,9 +120,14 @@ normalize_kopajtich(mdata)
 datasets = load_genetic_anchored_omics_datasets()
 
 # CCLE joins DepMap Public 26Q3 RNA and mutation matrices with CCLE
-# proteomics and metabolomics on ModelID. Values stay on the deposited
-# log scale. The metabolomics table was imputed at source.
-mdata = load_ccle("path/to/ccle")
+# proteomics and metabolomics on ModelID. Place the four 26Q3 DepMap
+# files in the study directory; portal downloads require browser
+# verification. download_ccle() fetches the proteomics and metabolomics
+# tables. Values stay on the deposited log scale. The metabolomics
+# table was imputed at source. Per-line mutation calls are stored in
+# uns["gene_calls"] as the same table format used for Forny Exomizer calls.
+download_ccle()
+mdata = load_ccle()
 validate_dataset(mdata)
 
 # Existing analysis path: phenotype imputation plus log2 centering.

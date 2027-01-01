@@ -35,6 +35,7 @@ datasets = [
     "anndata",
     "mudata",
     "openpyxl",
+    "pydantic",
 ]
 all = [
     # test dependencies
@@ -56,6 +57,7 @@ all = [
     "seaborn",
     # dataset loading dependencies
     "openpyxl",
+    "pydantic",
     "scikit-learn",
 ]
 

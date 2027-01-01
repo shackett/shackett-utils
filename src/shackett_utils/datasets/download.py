@@ -9,6 +9,8 @@ download_correia
     Download Correia supplemental files into ``shackett_datasets/correia``.
 download_kopajtich
     Download and extract Kopajtich tables into ``shackett_datasets/kopajtich``.
+download_ccle
+    Download CCLE and DepMap tables into ``shackett_datasets/ccle``.
 download_genetic_anchored_omics_datasets
     Download all three studies into the default dataset root.
 """
@@ -19,6 +21,7 @@ from pathlib import Path
 from typing import Dict, Optional, Union
 
 from shackett_utils.datasets.constants import (
+    CCLE_REQUIRED_FILES,
     CORREIA_REQUIRED_FILES,
     FORNY_CAUSAL_GENE_FILE,
     FORNY_DOWNLOAD_FILES,
@@ -101,6 +104,36 @@ def download_kopajtich(
         resolve_datasets_dir(datasets_dir) / STUDY_DIR_NAMES["kopajtich"]
     )
     ensure_required_files(str(study_dir), KOPAJTICH_REQUIRED_FILES)
+    return study_dir
+
+
+def download_ccle(
+    datasets_dir: Optional[Union[str, Path]] = None,
+) -> Path:
+    """
+    Download CCLE and DepMap tables into the default study directory.
+
+    DepMap Public 26Q3 portal downloads require a browser verification
+    step, so those files must already be present. Proteomics and
+    metabolomics are downloaded from the current public CCLE files.
+
+    Parameters
+    ----------
+    datasets_dir : str, Path, or None, default=None
+        Dataset root. Files are written to ``<datasets_dir>/ccle``.
+        ``None`` uses ``~/Desktop/DATA/shackett_datasets``.
+
+    Returns
+    -------
+    Path
+        CCLE study directory.
+    """
+    study_dir = resolve_datasets_dir(datasets_dir) / STUDY_DIR_NAMES["ccle"]
+    required_files = dict(CCLE_REQUIRED_FILES)
+    proteomics_gz = study_dir / "protein_quant_current_normalized.csv.gz"
+    if proteomics_gz.is_file():
+        required_files.pop("protein_quant_current_normalized.csv", None)
+    ensure_required_files(str(study_dir), required_files)
     return study_dir
 
 
